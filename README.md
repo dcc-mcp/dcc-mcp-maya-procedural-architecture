@@ -6,46 +6,52 @@
 
 ## Agent workflow
 
-AI agents should use the shared gateway through `dcc-mcp-cli`; IDE users may
+AI agents should use the shared gateway through `dccmcp`; IDE users may
 continue to use the MCP endpoint. Prefer typed skills and tools over raw scripts.
+The `dcc-mcp-cli` executable remains a compatibility entry point.
 
 ### Install or update the CLI
 
-`dcc-mcp-cli` is the preferred control path for every shell-capable agent. If
-it is missing, ask the user before installing the latest official release:
+If `dccmcp` is missing, ask the user before installing the official CLI.
+Download and inspect the installer from the standalone CLI repository first:
 
 ```bash
 # Linux/macOS
-curl -fsSL https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-core/main/scripts/install-cli.sh | sh
+curl -fL https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.sh -o install-cli.sh
+cat install-cli.sh
+```
 
+```powershell
 # Windows PowerShell
-powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-core/main/scripts/install-cli.ps1 | iex"
+Invoke-WebRequest https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-cli/main/scripts/install-cli.ps1 -OutFile .\install-cli.ps1
+Get-Content -Raw .\install-cli.ps1
 ```
 
-Keep an official build current through the release manifest:
+After inspection and permission, run `sh ./install-cli.sh` on Linux/macOS or
+`& .\install-cli.ps1` in PowerShell. The installer provides `dccmcp` and
+the `dcc-mcp-cli` compatibility entry point.
 
 ```bash
-dcc-mcp-cli update check
-dcc-mcp-cli update apply
+dccmcp update check
+dccmcp update
 ```
 
-`update apply` downloads and stages the latest CLI for the next launch. It
-does not update a running `dcc-mcp-server`; update that server in its own
-environment.
+`update` checks, downloads, and stages the latest CLI for a subsequent
+operational launch. The existing `update apply` form remains available for
+compatibility. This does not update a running `dcc-mcp-server`.
 
 ```bash
-dcc-mcp-cli dcc-types
-dcc-mcp-cli list
-dcc-mcp-cli search --query "<task>" --dcc-type maya
-dcc-mcp-cli describe <tool-slug>
-dcc-mcp-cli call <tool-slug> --json '{"key":"value"}'
+dccmcp dcc-types
+dccmcp list
+dccmcp search --query "<task>" --dcc-type maya
+# Follow the search result next_step before calling a tool.
+dccmcp call <tool-slug> --require-gateway --agent-session-id "<task-id>" --json '{"key":"value"}'
 ```
 
-`dcc-types` reports release-catalog support; `list` reports live sessions. If a
-tool belongs to an inactive progressive skill, call `dcc-mcp-cli load-skill <skill-name> --dcc-type maya` before retrying. For post-task improvement,
-attach a stable session id with `--meta-json`, query `dcc-mcp-cli stats --range 24h --session-id <task-id>`, then pass the bounded evidence to the
-`review_skill_improvement` prompt from `dcc-mcp-skills-creator`.
-
+`dcc-types` reports release-catalog support; `list` reports live sessions.
+Follow the returned `next_step` to load a skill, describe a tool, or call it.
+Use one stable task ID for calls and query `dccmcp stats --range "<task-window>"
+--session-id "<task-id>"` for bounded post-task evidence.
 
 High-detail residential architecture for Maya. The skill builds seeded
 craftsman, farmhouse, cottage, Tudor, coastal, and modern-farmhouse exteriors
@@ -71,6 +77,29 @@ and downloads.
   in `mayapy` standalone; `look` accepts `realistic` or `stylized`.
 - `show_house_generator` — opens a Maya Qt dialog with style/look selection,
   seeded randomization, cancellable progress, and QTimer main-thread dispatch.
+
+## Scene replacement and cleanup
+
+`generate_realistic_house` defaults to `replace=true`. The generator
+normalizes `name` to a base name and deletes an existing `<base>_ROOT`,
+as well as nodes matching `<base>_M_*`, `<base>_M_*SG`,
+`<base>_PhysicalSky`, and `<base>_EnvironmentHDR`. Matching is by name,
+not by ownership: unrelated nodes with those names can be deleted. The
+`show_house_generator` dialog runs generation with `replace=true`.
+
+With `replace=false`, an existing `<base>_ROOT` causes an error, but when
+that root is absent the same name-based cleanup still runs. Choose a unique
+name, inspect matching scene nodes, and save a backup before generating.
+Asset extraction and attribution-manifest writes happen before the root check,
+so a `replace=false` error does not prevent those workspace writes.
+The current `generate_realistic_house` schema declares
+`destructive_hint: false` despite this deletion behavior; do not rely on
+that annotation as a safety guarantee.
+
+An error or cancellation during the guarded build after root creation triggers
+best-effort cleanup of matching nodes. Earlier deletions are not restored. Generation
+temporarily disables undo recording, so restoring the previous scene requires
+a saved backup.
 
 ## PBR asset flow
 
@@ -130,7 +159,8 @@ load the skill and call `show_house_generator` with the same descriptors.
 - Generation is capped at 420 planned parts and reuses one prototype mesh per
   detail role through Maya instances.
 - Viewport refresh, undo recording, and auto-key are guarded and restored even
-  after errors or cancellation; partial generated nodes are removed.
+  after errors or cancellation; partial-node cleanup is best effort after the
+  new root has been created and does not restore previously deleted nodes.
 - Interactive generation is queued with `QTimer.singleShot(0, ...)` and exposes
   stage/percentage progress plus Cancel.
 - Standalone explicitly clears the scene and uninitializes Maya before process

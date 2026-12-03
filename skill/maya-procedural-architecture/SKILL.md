@@ -35,6 +35,23 @@ height maps to Arnold `standardSurface` materials through object-space
 triplanar projection. An HDR descriptor drives the Arnold SkyDome; an Arnold
 Area light provides a controllable key.
 
+## Scene replacement and cleanup
+
+Generation uses a normalized base derived from `name`. By default,
+`replace=true` deletes an existing `<base>_ROOT` and matching
+`<base>_M_*`, `<base>_M_*SG`, `<base>_PhysicalSky`, and
+`<base>_EnvironmentHDR` nodes, including unrelated nodes with matching names.
+The dialog generates with `replace=true`. With `replace=false`, an existing
+root raises an error; if it is absent, the other name-based cleanup still runs.
+Inspect matching nodes, choose a unique name, and save a scene backup first.
+Asset extraction and manifest writes occur before the root existence check.
+
+The current `generate_realistic_house` schema says `destructive_hint: false`
+despite these deletions. Cleanup after an error or cancellation during the
+guarded build is best effort once the new root exists and does not restore
+earlier deletions. Undo recording
+is disabled during generation; use a saved backup to recover the prior scene.
+
 ## Recommended flow
 
 1. Search and download suitable CC0 materials and, optionally, an HDRI with
