@@ -84,8 +84,10 @@ and downloads.
 normalizes `name` to a base name and deletes an existing `<base>_ROOT`,
 as well as nodes matching `<base>_M_*`, `<base>_M_*SG`,
 `<base>_PhysicalSky`, and `<base>_EnvironmentHDR`. Matching is by name,
-not by ownership: unrelated nodes with those names can be deleted. The
-`show_house_generator` dialog runs generation with `replace=true`.
+not by ownership: unrelated nodes with those names can be deleted. Deleting
+the root also deletes its descendants, including unrelated objects whose names
+do not match those patterns. Inspect the root hierarchy as well as matching
+nodes. The `show_house_generator` dialog runs generation with `replace=true`.
 
 With `replace=false`, an existing `<base>_ROOT` causes an error, but when
 that root is absent the same name-based cleanup still runs. Choose a unique
@@ -97,9 +99,11 @@ The current `generate_realistic_house` schema declares
 that annotation as a safety guarantee.
 
 An error or cancellation during the guarded build after root creation triggers
-best-effort cleanup of matching nodes. Earlier deletions are not restored. Generation
-temporarily disables undo recording, so restoring the previous scene requires
-a saved backup.
+best-effort cleanup of matching nodes. Undo recording is disabled during the
+guarded build; the guard restores the prior undo state before exception cleanup.
+If undo was previously enabled, cleanup deletions may be recorded and undoing
+them can restore partial generated nodes, not the earlier deleted scene.
+Use a saved backup to recover the previous scene.
 
 ## PBR asset flow
 
